@@ -50,226 +50,34 @@ namespace HForm
 
 
 def MvHForm (deg : ℕ) (coeff : ℕ → ℤ) : MvPolynomial (Fin 2) ℤ :=
-  ∑ i : Fin (deg + 1), C (coeff i) * (X 1) ^ i.val * (X 2) ^ (deg - i)
+  ∑ i : Fin (deg + 1), C (coeff i) * (X 0) ^ i.val * (X 1) ^ (deg - i)
 
 theorem MvHForm_homogeneous (deg : ℕ) (coeff : ℕ → ℤ) : IsHomogeneous (MvHForm deg coeff) deg := by
   unfold MvHForm
   refine IsHomogeneous.sum _ _ _ fun ⟨i, hi⟩ _ => ?_
-  have h1 := (isHomogeneous_C_mul_X_pow _ _ _ : C (coeff i) * (X 1 : MvPolynomial (Fin 2) ℤ) ^ i |>.IsHomogeneous i)
-  have h2 := (isHomogeneous_X_pow _ _ : (X 2 : MvPolynomial (Fin 2) ℤ) ^ (deg - i) |>.IsHomogeneous (deg - i))
+  have h1 := (isHomogeneous_C_mul_X_pow _ _ _ : C (coeff i) * (X 0 : MvPolynomial (Fin 2) ℤ) ^ i |>.IsHomogeneous i)
+  have h2 := (isHomogeneous_X_pow _ _ : (X 1 : MvPolynomial (Fin 2) ℤ) ^ (deg - i) |>.IsHomogeneous (deg - i))
   have := IsHomogeneous.mul h1 h2
   rwa [Nat.add_sub_of_le (by lia)] at this
 
--- /-- Evaluation of a homogeneous form at a point. -/
--- def eval (f : HForm) (x y : ℤ) : ℤ :=
---   ∑ i ∈ Finset.range (f.deg + 1), f.coeff i * x ^ i * y ^ (f.deg - i)
+def mv.linear (α β : ℤ) : MvPolynomial (Fin 2) ℤ := MvHForm 1 (if · = 1 then α else β)
 
--- /-- The constant form. -/
--- def const (c : ℤ) : HForm := ⟨0, fun _ => c⟩
-
-def mv.linear (α β : ℤ) : MvPolynomial (Fin 2) ℤ := MvHForm 1 (if · = 0 then α else β)
--- /-- The linear form `α * x + β * y`. -/
--- def linear (α β : ℤ) : HForm := ⟨1, fun i => if i = 0 then β else α⟩
-
--- /-- Coefficient function truncated above the degree. -/
--- def trunc (f : HForm) : ℕ → ℤ := fun i => if i ≤ f.deg then f.coeff i else 0
-
--- lemma trunc_of_le (f : HForm) {i : ℕ} (h : i ≤ f.deg) : f.trunc i = f.coeff i :=
---   ite_eq_left h
-
--- lemma trunc_of_lt (f : HForm) {i : ℕ} (h : f.deg < i) : f.trunc i = 0 :=
---   ite_eq_right (not_le.mpr h)
-
--- lemma eval_const (c : ℤ) (x y : ℤ) : (const c).eval x y = c := by
---   simp [eval, const]
+theorem mv.linear_pow (α β : ℤ) (n : ℕ) : (linear α β ^ n).IsHomogeneous n := by
+  simp [linear, MvHForm]
+  nth_rw 2 [← one_mul n]
+  apply IsHomogeneous.pow
+  apply IsHomogeneous.add <;> apply isHomogeneous_C_mul_X
 
 theorem mv.eval_linear (α β : ℤ) (x y : ℤ) : (linear α β).eval ![x, y] = α * x + β * y := by
-  simp [linear, MvHForm]
--- lemma eval_linear (α β : ℤ) (x y : ℤ) : (linear α β).eval x y = α * x + β * y := by
---   simp [eval, linear, Finset.sum_range_succ]
---   ring
-
--- lemma eval_eq_trunc (f : HForm) (x y : ℤ) :
---     f.eval x y = ∑ i ∈ Finset.range (f.deg + 1), f.trunc i * x ^ i * y ^ (f.deg - i) := by
---   apply Finset.sum_congr rfl
---   intro i hi
---   rw [Finset.mem_range, Nat.lt_succ_iff] at hi
---   rw [trunc_of_le f hi]
-
--- /-- The Cauchy product formula for finite sums with vanishing tails. -/
--- lemma cauchy_sum (m n : ℕ) (u v : ℕ → ℤ) (hu : ∀ i, m < i → u i = 0)
---     (hv : ∀ j, n < j → v j = 0) :
---     (∑ i ∈ Finset.range (m + 1), u i) * (∑ j ∈ Finset.range (n + 1), v j) =
---     ∑ k ∈ Finset.range (m + n + 1), ∑ i ∈ Finset.range (k + 1), u i * v (k - i) := by
---   have h2 : ∀ k : ℕ, ∑ i ∈ Finset.range (k + 1), u i * v (k - i) =
---       ∑ p ∈ (Finset.range (m + 1) ×ˢ Finset.range (n + 1)).filter (fun p => p.1 + p.2 = k),
---         u p.1 * v p.2 := by
---     intro k
---     rw [← Finset.Nat.sum_antidiagonal_eq_sum_range_succ (f := fun i j => u i * v j)]
---     symm
---     apply Finset.sum_subset
---     · intro p hp
---       rw [Finset.mem_filter] at hp
---       exact Finset.mem_antidiagonal.mpr hp.2
---     · intro p hpant hpnot
---       rw [Finset.mem_antidiagonal] at hpant
---       have hmem : ¬(p.1 < m + 1 ∧ p.2 < n + 1) := by
---         intro hmem
---         exact hpnot (Finset.mem_filter.mpr
---           ⟨Finset.mem_product.mpr ⟨Finset.mem_range.mpr hmem.1, Finset.mem_range.mpr hmem.2⟩,
---             hpant⟩)
---       by_cases hp1 : p.1 < m + 1
---       · have hp2 : ¬ p.2 < n + 1 := fun h => hmem ⟨hp1, h⟩
---         rw [hv p.2 (by lia), mul_zero]
---       · rw [hu p.1 (by lia), zero_mul]
---   have h1 : (∑ i ∈ Finset.range (m + 1), ∑ j ∈ Finset.range (n + 1), u i * v j) =
---       ∑ k ∈ Finset.range (m + n + 1),
---         ∑ p ∈ (Finset.range (m + 1) ×ˢ Finset.range (n + 1)).filter (fun p => p.1 + p.2 = k),
---           u p.1 * v p.2 := by
---     rw [← Finset.sum_product']
---     exact (Finset.sum_fiberwise_of_maps_to
---       (s := Finset.range (m + 1) ×ˢ Finset.range (n + 1))
---       (t := Finset.range (m + n + 1)) (g := fun p => p.1 + p.2)
---       (f := fun p => u p.1 * v p.2) (by
---         intro p hp
---         rw [Finset.mem_product, Finset.mem_range, Finset.mem_range] at hp
---         rw [Finset.mem_range]
---         lia)).symm
---   rw [Finset.sum_mul_sum, h1]
---   exact Finset.sum_congr rfl (fun k _ => (h2 k).symm)
-
--- /-- Multiplication of homogeneous forms (degrees add). -/
--- def mul (f g : HForm) : HForm where
---   deg := f.deg + g.deg
---   coeff := fun k => ∑ i ∈ Finset.range (k + 1), f.trunc i * g.trunc (k - i)
-
--- lemma eval_mul (f g : HForm) (x y : ℤ) :
---     (f.mul g).eval x y = f.eval x y * g.eval x y := by
---   rw [eval_eq_trunc f, eval_eq_trunc g, cauchy_sum f.deg g.deg _
---     (fun j => g.trunc j * x ^ j * y ^ (g.deg - j))
---     (fun i hi => by rw [trunc_of_lt f hi, zero_mul, zero_mul])
---     (fun j hj => by rw [trunc_of_lt g hj, zero_mul, zero_mul])]
---   show ∑ k ∈ Finset.range (f.deg + g.deg + 1),
---       (∑ i ∈ Finset.range (k + 1), f.trunc i * g.trunc (k - i)) * x ^ k * y ^ (f.deg + g.deg - k)
---     = _
---   simp_rw [Finset.sum_mul]
---   apply Finset.sum_congr rfl
---   intro k _
---   apply Finset.sum_congr rfl
---   intro i hi
---   rw [Finset.mem_range, Nat.lt_succ_iff] at hi
---   by_cases hi1 : i ≤ f.deg
---   · by_cases hi2 : k - i ≤ g.deg
---     · have hexp : f.deg - i + (g.deg - (k - i)) = f.deg + g.deg - k := by lia
---       calc f.trunc i * g.trunc (k - i) * x ^ k * y ^ (f.deg + g.deg - k)
---           = f.trunc i * g.trunc (k - i) * (x ^ i * x ^ (k - i)) *
---               (y ^ (f.deg - i) * y ^ (g.deg - (k - i))) := by
---             rw [← pow_add, ← pow_add, Nat.add_sub_cancel' hi, hexp]
---         _ = f.trunc i * x ^ i * y ^ (f.deg - i) *
---               (g.trunc (k - i) * x ^ (k - i) * y ^ (g.deg - (k - i))) := by ring
---     · rw [trunc_of_lt g (by lia : g.deg < k - i)]; simp
---   · rw [trunc_of_lt f (by lia : f.deg < i)]; simp
-
--- /-- Powers of a homogeneous form. -/
--- def pow (f : HForm) : ℕ → HForm
---   | 0 => const 1
---   | n + 1 => mul (pow f n) f
-
--- lemma pow_deg (f : HForm) : ∀ n : ℕ, (f.pow n).deg = n * f.deg
---   | 0 => (Nat.zero_mul _).symm
---   | n + 1 => by
---     show (mul (f.pow n) f).deg = (n + 1) * f.deg
---     rw [show (mul (f.pow n) f).deg = (f.pow n).deg + f.deg from rfl, pow_deg f n]
---     ring
-
--- lemma eval_pow (f : HForm) : ∀ n : ℕ, ∀ x y : ℤ, (f.pow n).eval x y = (f.eval x y) ^ n
---   | 0, _, _ => by simp [pow, eval_const]
---   | n + 1, x, y => by
---     show (mul (f.pow n) f).eval x y = (f.eval x y) ^ (n + 1)
---     rw [eval_mul, eval_pow f n, _root_.pow_succ]
-
--- /-- Addition of two forms of the same degree. -/
--- def add (f g : HForm) (_h : f.deg = g.deg) : HForm :=
---   ⟨f.deg, fun i => f.coeff i + g.coeff i⟩
-
--- lemma eval_add (f g : HForm) (h : f.deg = g.deg) (x y : ℤ) :
---     (f.add g h).eval x y = f.eval x y + g.eval x y := by
---   have hg : g.eval x y =
---       ∑ i ∈ Finset.range (f.deg + 1), g.coeff i * x ^ i * y ^ (f.deg - i) := by
---     rw [h]; rfl
---   rw [hg]
---   show ∑ i ∈ Finset.range (f.deg + 1), (f.coeff i + g.coeff i) * x ^ i * y ^ (f.deg - i) =
---     (∑ i ∈ Finset.range (f.deg + 1), f.coeff i * x ^ i * y ^ (f.deg - i)) +
---     ∑ i ∈ Finset.range (f.deg + 1), g.coeff i * x ^ i * y ^ (f.deg - i)
---   rw [← Finset.sum_add_distrib]
---   apply Finset.sum_congr rfl
---   intro i _
---   ring
-
--- /-- Negation of a form. -/
--- def neg (f : HForm) : HForm := ⟨f.deg, fun i => -f.coeff i⟩
-
--- lemma eval_neg (f : HForm) (x y : ℤ) : (f.neg).eval x y = -f.eval x y := by
---   have h : ∀ i : ℕ, (-f.coeff i) * x ^ i * y ^ (f.deg - i) =
---       -(f.coeff i * x ^ i * y ^ (f.deg - i)) := fun i => by ring
---   simp only [eval, neg, h, Finset.sum_neg_distrib]
-
--- /-- Subtraction of two forms of the same degree. -/
--- def sub (f g : HForm) (h : f.deg = g.deg) : HForm := f.add g.neg (by simp [neg, h])
-
--- lemma sub_deg (f g : HForm) (h : f.deg = g.deg) : (f.sub g h).deg = f.deg := rfl
-
--- lemma eval_sub (f g : HForm) (h : f.deg = g.deg) (x y : ℤ) :
---     (f.sub g h).eval x y = f.eval x y - g.eval x y := by
---   simp [sub, eval_add, eval_neg, sub_eq_add_neg]
-
--- /-- Scalar multiplication of a form by an integer. -/
--- def cmul (c : ℤ) (f : HForm) : HForm := mul (const c) f
-
--- lemma cmul_deg (c : ℤ) (f : HForm) : (cmul c f).deg = f.deg := zero_add _
-
--- lemma eval_cmul (c : ℤ) (f : HForm) (x y : ℤ) : (cmul c f).eval x y = c * f.eval x y := by
---   show (mul (const c) f).eval x y = c * f.eval x y
---   rw [eval_mul, eval_const]
-
--- /-- Sum of a family of forms of the same degree. -/
--- def sum {ι : Type*} (s : Finset ι) (F : ι → HForm) (n : ℕ)
---     (_h : ∀ i ∈ s, (F i).deg = n) : HForm :=
---   ⟨n, fun k => ∑ i ∈ s, (F i).coeff k⟩
-
--- lemma sum_deg {ι : Type*} (s : Finset ι) (F : ι → HForm) (n : ℕ)
---     (h : ∀ i ∈ s, (F i).deg = n) : (sum s F n h).deg = n := rfl
-
--- lemma eval_sum {ι : Type*} (s : Finset ι) (F : ι → HForm) (n : ℕ)
---     (h : ∀ i ∈ s, (F i).deg = n) (x y : ℤ) :
---     (sum s F n h).eval x y = ∑ i ∈ s, (F i).eval x y := by
---   simp only [eval, sum, Finset.sum_mul]
---   rw [Finset.sum_comm]
---   apply Finset.sum_congr rfl
---   intro i hi
---   rw [h i hi]
+  simp [linear, MvHForm, add_comm]
 
 lemma mv.prod {ι : Type*} (s : Finset ι) (D : ι → ℕ) (Coeff : ι → ℕ → ℤ) :
     (∏ i ∈ s, (MvHForm (D i) (Coeff i))).IsHomogeneous (∑ i ∈ s, D i) :=
   IsHomogeneous.prod _ _ _ fun _ _ ↦ MvHForm_homogeneous _ _
 
--- /-- Products of families of homogeneous forms exist with the expected degree
--- and evaluation. -/
--- lemma exists_prod {ι : Type*} (s : Finset ι) (F : ι → HForm) :
---     ∃ G : HForm, G.deg = ∑ i ∈ s, (F i).deg ∧
---       ∀ x y, G.eval x y = ∏ i ∈ s, (F i).eval x y := by
---   classical
---   induction s using Finset.induction_on with
---   | empty =>
---     exact ⟨const 1, show (0 : ℕ) = _ by rw [Finset.sum_empty],
---       fun x y => by rw [eval_const, Finset.prod_empty]⟩
---   | insert a s ha ih =>
---     obtain ⟨G, hGdeg, hGeval⟩ := ih
---     refine ⟨mul G (F a), ?_, ?_⟩
---     · show G.deg + (F a).deg = _
---       rw [hGdeg, Finset.sum_insert ha, add_comm]
---     · intro x y
---       rw [eval_mul, hGeval, Finset.prod_insert ha, mul_comm]
+lemma mv.MvHForm_iff_homogeneous (p : MvPolynomial (Fin 2) ℤ) (n : ℕ) : p.IsHomogeneous n
+    ↔ ∃ (coeff : ℕ → ℤ), p = MvHForm n coeff := by
+  sorry
 
 lemma mv.eval_neg_of_even (deg : ℕ) (coeff : ℕ → ℤ) (hn : Even deg) (x y : ℤ) :
     (MvHForm deg coeff).eval ![-x, -y] = (MvHForm deg coeff).eval ![x, y] := by
@@ -281,26 +89,12 @@ lemma mv.eval_neg_of_even (deg : ℕ) (coeff : ℕ → ℤ) (hn : Even deg) (x y
   have h1 : (-1 : ℤ) ^ (i + (deg - i)) = 1 := by
     rw [Nat.add_sub_cancel' hi]
     exact hn.neg_one_pow
-  calc coeff i * (-y) ^ i * (-x) ^ (deg - i)
-      = coeff i * y ^ i * x ^ (deg - i) * (-1) ^ (i + (deg - i)) := by
+  calc coeff i * (-x) ^ i * (-y) ^ (deg - i)
+      = coeff i * x ^ i * y ^ (deg - i) * (-1) ^ (i + (deg - i)) := by
         rw [neg_pow, neg_pow]; ring
-    _ = coeff i * y ^ i * x ^ (deg - i) := by
+    _ = coeff i * x ^ i * y ^ (deg - i) := by
       rw [Nat.add_sub_cancel' hi, hn.neg_one_pow, mul_one]
 
-
--- /-- Evaluation at the antipode of a form of even degree. -/
--- lemma eval_neg_of_even (f : HForm) (hfe : Even f.deg) (x y : ℤ) :
---     f.eval (-x) (-y) = f.eval x y := by
---   apply Finset.sum_congr rfl
---   intro i hi
---   rw [Finset.mem_range, Nat.lt_succ_iff] at hi
---   have h1 : (-1 : ℤ) ^ (i + (f.deg - i)) = 1 := by
---     rw [Nat.add_sub_cancel' hi]
---     exact hfe.neg_one_pow
---   calc f.coeff i * (-x) ^ i * (-y) ^ (f.deg - i)
---       = f.coeff i * x ^ i * y ^ (f.deg - i) * ((-1) ^ i * (-1) ^ (f.deg - i)) := by
---         rw [neg_pow, neg_pow]; ring
---     _ = f.coeff i * x ^ i * y ^ (f.deg - i) := by rw [← pow_add, h1]; ring
 end HForm
 
 /-- Canonical orientation of a nonzero lattice point: exactly one of `s`, `-s`
@@ -505,6 +299,13 @@ def Xf := linear 1 0
 /-- The coordinate form `y`. -/
 def Yf := linear 0 1
 
+-- Just use these as the definition?
+theorem Xf_def : Xf = X 0 := by
+  simp [Xf, linear, MvHForm]
+
+theorem Yf_def : Yf = X 1 := by
+  simp [Yf, linear, MvHForm]
+
 lemma Xf_homogeneous : Xf.IsHomogeneous 1 := by
   apply MvHForm_homogeneous
 
@@ -642,13 +443,12 @@ example (n : ℕ) (p : MvPolynomial (Fin 2) ℤ) (h : p ≠ 0) : p ^ n ≠ 0 := 
 /-- The key construction: a homogeneous form `g` of positive even degree whose
 value at every point of `T S` is nonzero and not divisible by any prime
 dividing `D` (the product of all inter-class determinants). -/
-lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2)
-    (_hne : (T S).Nonempty) :
-    ∃ (n : ℕ) (coeff : ℕ → ℤ), Even n ∧ 0 < n ∧
-      (∀ t ∈ T S, (MvHForm n coeff).eval ![t.1, t.2] ≠ 0) ∧
+lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2) :
+    ∃ (n : ℕ) (q : MvPolynomial (Fin 2) ℤ), Even n ∧ 0 < n ∧ q.IsHomogeneous n ∧
+      (∀ t ∈ T S, q.eval ![t.1, t.2] ≠ 0) ∧
       (∀ t ∈ T S, ∀ p : ℕ, p.Prime →
         (p : ℤ) ∣ (∏ t ∈ T S, ∏ t' ∈ (T S).erase t, (t'.2 * t.1 - t'.1 * t.2)) →
-        ¬ (p : ℤ) ∣ (MvHForm n coeff).eval ![t.1, t.2]) := by
+        ¬ (p : ℤ) ∣ q.eval ![t.1, t.2]) := by
   set TS := T S with hTS
   -- the product of all determinants between distinct classes
   set D : ℤ := ∏ t ∈ TS, ∏ t' ∈ TS.erase t, (t'.2 * t.1 - t'.1 * t.2) with hD
@@ -683,13 +483,12 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2)
       exact dvd_mul_of_dvd_right (Finset.dvd_prod_of_mem (fun q => q - 1) hp) 2
   -- powers of the local forms
   set ex : ℕ → ℕ := fun p => E / (Gform p).totalDegree with hex
-  have hexE : ∀ p ∈ Ps, ex p * (Gform p).totalDegree = E :=
-    fun p hp => Nat.div_mul_cancel (hdegE p hp)
+  -- have hexE : ∀ p ∈ Ps, ex p * (Gform p).totalDegree = E :=
+  --   fun p hp => Nat.div_mul_cancel (hdegE p hp)
   set Hp := fun p => Gform p ^ ex p with hHp
-  have hHpdeg : ∀ p ∈ Ps, (Hp p).totalDegree = E := by
+  have hHpdeg : ∀ p ∈ Ps, (Hp p).IsHomogeneous E := by
     intro p hp
-    apply IsHomogeneous.totalDegree ?_ <| pow_ne_zero _ GForm_ne_zero
-    rw [← hexE p hp, mul_comm]
+    rw [hHp, ← Nat.div_mul_cancel (hdegE p hp), mul_comm]
     apply IsHomogeneous.pow
     rw [Gform_totalDegree]
     exact Gform_homogeneous p
@@ -770,9 +569,6 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2)
     with hbad
   obtain ⟨t₀, ht₀⟩ : ∃ a : ℤ, a ∉ bad := Infinite.exists_notMem_finset bad
   set g := G + (C ((M : ℤ) * t₀) * ((Xf ^ E) + (Yf ^ E))) with hg
-  have hgdeg : g.totalDegree = E := by
-    rw [hg]
-    sorry
   have hgeval : ∀ x y : ℤ, g.eval ![x, y] = G.eval ![x, y] + (M : ℤ) * t₀ * (x ^ E + y ^ E) := by
     intro x y
     rw [hg, eval_add, eval_mul, eval_C, eval_add, eval_pow, eval_pow, Xf_eval, Yf_eval]
@@ -803,31 +599,57 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2)
       rw [hbad, Finset.mem_image]
       exact ⟨t, ht, Int.ediv_eq_of_eq_mul_left hCne heq2⟩
     exact ht₀ ht0mem
-  have hgcop : ∀ t ∈ TS, ∀ p ∈ Ps, ¬ (p : ℤ) ∣ g.eval ![t.1, t.2] := by
-    intro t ht p hp hdvd
+  use E, g
+  refine ⟨hEe, hEpos, ?_, fun t ht => ?_, fun t ht p hpp hpdvdD => ?_⟩
+  · apply IsHomogeneous.add
+    apply IsHomogeneous.sum
+    intro i hi
+    apply IsHomogeneous.C_mul
+    exact hHpdeg i hi
+    rw [mul_add, Xf_def, Yf_def]
+    apply IsHomogeneous.add
+    apply isHomogeneous_C_mul_X_pow
+    apply isHomogeneous_C_mul_X_pow
+  · rw [hgeval]
+    intro hzero
+    have ht0 : t ≠ (0, 0) := ne_zero_of_isCoprime (hS t (T_subset ht))
+    have hCpos : (0 : ℤ) < (M : ℤ) * (t.1 ^ E + t.2 ^ E) := by
+      apply mul_pos (by exact_mod_cast hMpos)
+      have h1 : 0 ≤ t.1 ^ E := hEe.pow_nonneg _
+      have h2 : 0 ≤ t.2 ^ E := hEe.pow_nonneg _
+      by_contra hsum
+      have hsum2 : t.1 ^ E + t.2 ^ E ≤ 0 := not_lt.mp hsum
+      have h10 : t.1 ^ E = 0 := by lia
+      have h20 : t.2 ^ E = 0 := by lia
+      have hEne : E ≠ 0 := by lia
+      have ht1 : t.1 = 0 := (pow_eq_zero_iff hEne).mp h10
+      have ht2 : t.2 = 0 := (pow_eq_zero_iff hEne).mp h20
+      exact ht0 (Prod.ext ht1 ht2)
+    have heq : (M : ℤ) * (t.1 ^ E + t.2 ^ E) * t₀ = -(G.eval ![t.1, t.2]) := by
+      linear_combination hzero
+    have hCne : (M : ℤ) * (t.1 ^ E + t.2 ^ E) ≠ 0 := ne_of_gt hCpos
+    have heq2 : -(G.eval ![t.1, t.2]) = t₀ * ((M : ℤ) * (t.1 ^ E + t.2 ^ E)) := by
+      rw [mul_comm]
+      exact heq.symm
+    have ht0mem : t₀ ∈ bad := by
+      rw [hbad, Finset.mem_image]
+      exact ⟨t, ht, Int.ediv_eq_of_eq_mul_left hCne heq2⟩
+    exact ht₀ ht0mem
+  · have hp : p ∈ Ps := by
+      rw [hPs, Nat.mem_primeFactors]
+      refine ⟨hpp, ?_, Int.natAbs_ne_zero.mpr hDne⟩
+      have h1 : (p : ℤ).natAbs ∣ D.natAbs := Int.natAbs_dvd_natAbs.mpr hpdvdD
+      rwa [Int.natAbs_natCast] at h1
+    contrapose! hHpne with hdvd
+    refine ⟨t, ht, p, hp, ?_⟩
     have hcast : ((g.eval ![t.1, t.2] : ℤ) : ZMod p) = 0 :=
       (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mpr hdvd
     rw [hgeval] at hcast
     push_cast at hcast
     have hM0 : ((M : ℕ) : ZMod p) = 0 :=
-      (zmod_natCast_eq_zero_iff_dvd M p).mpr (Finset.dvd_prod_of_mem (fun q => q) hp)
-    rw [hM0, zero_mul, zero_mul, add_zero] at hcast
-    rw [hCRT t ht p hp] at hcast
-    exact hHpne t ht p hp hcast
-  use E, sorry
-  sorry
-  -- refine ⟨E, g.support, ?_, ?_, hgne, ?_⟩
-  -- · sorry
-  -- · exact hEe
-  -- · rw [hgdeg]; exact hEpos
-  -- · intro t ht p hpp hpdvdD
-  --   apply hgcop t ht p
-  --   rw [hPs, Nat.mem_primeFactors]
-  --   refine ⟨hpp, ?_, ?_⟩
-  --   · have h1 : (p : ℤ).natAbs ∣ D.natAbs := Int.natAbs_dvd_natAbs.mpr hpdvdD
-  --     rwa [Int.natAbs_natCast] at h1
-  --   · exact Int.natAbs_ne_zero.mpr hDne
-
+      (zmod_natCast_eq_zero_iff_dvd M p).mpr (Finset.dvd_prod_of_mem id hp)
+    rw [hM0, hCRT t ht p hp, zero_mul, zero_mul, add_zero] at hcast
+    exact hcast
 
 -- snip end
 end
@@ -842,10 +664,18 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
     have h := hS s hs
     rw [← Int.coe_gcd] at h
     exact_mod_cast h
-  by_cases hTne : (T S).Nonempty
+  wlog hTne : (T S).Nonempty
+  · -- if `T S` is empty then `S` is empty and the claim is vacuous
+    have hSe : S = ∅ := by
+      by_contra hSne
+      have hne2 : S.Nonempty := Finset.nonempty_iff_ne_empty.mpr hSne
+      obtain ⟨s, hs⟩ := hne2
+      exact hTne ⟨rep S s, rep_mem_T hs⟩
+    subst hSe
+    exact ⟨1, one_pos, fun _ => 0, fun s hs => by simp at hs⟩
   · -- main construction
-    obtain ⟨E, coeff, hge, hgpos, hgne, hgcop⟩ := exists_g S hS' hTne
-    set g := HForm.MvHForm E coeff with hG
+    obtain ⟨E, g, hge, hgpos, g_totalDegree, hgne, hgcop⟩ := exists_g S hS'
+    -- set g := HForm.MvHForm E coeff with hG
     set TS := T S with hTS
     -- value of `g` at `t`
     set v : ℤ × ℤ → ℤ := fun t => g.eval ![t.1, t.2] with hv
@@ -951,63 +781,58 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
       have h2 : TS.card - 1 ≤ K := by lia
       exact Nat.mul_le_mul_right _ h2
     -- the product of the `ℓ`-powers over the other classes
-    have hprod : ∀ t ∈ TS, ∃ P : MvPolynomial (Fin 2) ℤ, P.totalDegree = (TS.card - 1) * E ∧
-        ∀ x y : ℤ, P.eval ![x, y] = ∏ t' ∈ TS.erase t, ((ell t').eval ![x, y]) ^ E := by
+    have hprod' : ∀ t ∈ TS, (∏ t' ∈ TS.erase t, (ell t') ^ E).IsHomogeneous ((TS.card - 1) * E) := by
       intro t ht
-      let P := ∏ t' ∈ TS.erase t, (ell t') ^ E
-      refine ⟨P, ?_, ?_⟩
-      all_goals sorry
-      -- · rw [hPdeg]
-      --   have hterm : ∀ t' ∈ TS.erase t, ((ell t').pow E).totalDegree = E := by
-      --     intro t' _
-      --     rw [HForm.pow_deg, show (ell t').totalDegree = 1 from rfl, mul_one]
-      --   rw [Finset.sum_congr rfl hterm, Finset.sum_const, Finset.card_erase_of_mem ht,
-      --     smul_eq_mul]
-      -- · intro x y
-      --   rw [hPeval]
-      --   apply Finset.prod_congr rfl
-      --   intro t' _
-      --   rw [HForm.eval_pow]
-    have hprodAll : ∀ t : ℤ × ℤ, ∃ P : MvPolynomial (Fin 2) ℤ, t ∈ TS → P.totalDegree = (TS.card - 1) * E ∧
+      rw [mul_comm]
+      convert IsHomogeneous.prod _ _ (fun _ => E) ?_
+      rw [Finset.sum_const E, Finset.card_erase_of_mem ht, smul_eq_mul, mul_comm]
+      intro t' ht'
+      simp [ell]
+      apply HForm.mv.linear_pow
+    have hprodAll' : ∀ t : ℤ × ℤ, ∃ P : MvPolynomial (Fin 2) ℤ, t ∈ TS → P.IsHomogeneous ((TS.card - 1) * E) ∧
         (∀ x y : ℤ, P.eval ![x, y] = ∏ t' ∈ TS.erase t, ((ell t').eval ![x, y]) ^ E) := by
       intro t
       by_cases ht : t ∈ TS
-      · obtain ⟨P, hPdeg, hPeval⟩ := hprod t ht
-        exact ⟨P, fun _ => ⟨hPdeg, hPeval⟩⟩
+      · exact ⟨∏ t' ∈ TS.erase t, (ell t') ^ E, fun _ => ⟨hprod' t ht, fun x y => by simp_rw [eval_prod, eval_pow]⟩⟩
       · exact ⟨C 1, fun h => (ht h).elim⟩
-    set P : ℤ × ℤ → MvPolynomial (Fin 2) ℤ := fun t => Classical.choose (hprodAll t) with hP
-    have hPdeg : ∀ t ∈ TS, (P t).totalDegree = (TS.card - 1) * E :=
-      fun t ht => (Classical.choose_spec (hprodAll t) ht).1
+    set P : ℤ × ℤ → MvPolynomial (Fin 2) ℤ := fun t => Classical.choose (hprodAll' t) with hP
+    have hPdeg : ∀ t ∈ TS, (P t).IsHomogeneous ((TS.card - 1) * E) :=
+      fun t ht => (Classical.choose_spec (hprodAll' t) ht).1
     have hPeval : ∀ t ∈ TS, ∀ x y : ℤ, (P t).eval ![x, y] =
         ∏ t' ∈ TS.erase t, ((ell t').eval ![x, y]) ^ E :=
-      fun t ht => (Classical.choose_spec (hprodAll t) ht).2
+      fun t ht => (Classical.choose_spec (hprodAll' t) ht).2
     -- the correction forms
     set hform : ℤ × ℤ → MvPolynomial (Fin 2) ℤ := fun t =>
-      (C (c t) * ((Lf t) ^ m)) * (P t) with hhform
-    have hhformdeg : ∀ t ∈ TS, (hform t).totalDegree = E * K := by
+      C (c t) * ((Lf t) ^ m) * (P t) with hhform
+    have hhformdeg' : ∀ t ∈ TS, (hform t).IsHomogeneous (E * K) := by
       intro t ht
-      sorry
-      -- show (C (c t) * ((Lf t) ^ m)).totalDegree + (P t).totalDegree = E * K
-      -- rw [HForm.cmul_deg, HForm.pow_deg, hPdeg t ht, hm]
-      -- show m * (Lf t).totalDegree + (TS.card - 1) * E = E * K
-      -- rw [show (Lf t).totalDegree = 1 from rfl, mul_one]
-      -- exact Nat.sub_add_cancel hmle
+      rw [hhform, hK]
+      have : E * K = (0 + m + (TS.card - 1) * E) := by
+        lia
+      rw [this]
+      apply IsHomogeneous.mul
+      apply IsHomogeneous.mul
+      apply isHomogeneous_C
+      rw [hLf]
+      dsimp
+      apply HForm.mv.linear_pow
+      apply hPdeg
+      exact ht
     have hhformeval : ∀ t ∈ TS, ∀ x y : ℤ, (hform t).eval ![x, y] =
         c t * ((Lf t).eval ![x, y]) ^ m * (P t).eval ![x, y] := by
       intro t ht x y
       rw [eval_mul, eval_mul, eval_C, eval_pow]
     -- the final form
     set F : MvPolynomial (Fin 2) ℤ := g ^ K - (∑ ts ∈ TS, hform ts) with hF
-    have hFdeg : F.totalDegree = K * E := by
-      sorry
-      -- show (g ^ K).totalDegree = K * E
-      -- rw [HForm.pow_deg, hE]
-    have hFdegpos : 0 < F.totalDegree := by
-      rw [hFdeg]
-      exact Nat.mul_pos hKpos hgpos
-    have hFeven : Even F.totalDegree := by
-      rw [hFdeg]
-      exact hge.mul_left K
+    have hFdeg : F.IsHomogeneous (K * E) := by
+      rw [hF]
+      rw [mul_comm]
+      apply IsHomogeneous.sub
+      apply IsHomogeneous.pow
+      exact g_totalDegree
+      apply IsHomogeneous.sum
+      exact hhformdeg'
+    obtain ⟨coeff, hF'⟩ := HForm.mv.MvHForm_iff_homogeneous _ _ |>.mp hFdeg
     have hFeval : ∀ s ∈ S, F.eval ![s.1, s.2] = 1 := by
       intro s hs
       set t := rep S s with ht
@@ -1021,9 +846,7 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
             rw [hhformeval t' ht', hPeval t' ht']
             have hmem : t ∈ TS.erase t' := Finset.mem_erase.mpr ⟨hne.symm, htT⟩
             have h0 : ((ell t).eval ![t.1, t.2]) ^ E = 0 := by
-              rw [hell_eval]
-              have h1 : t.2 * t.1 - t.1 * t.2 = 0 := by ring
-              rw [h1]
+              rw [hell_eval, mul_comm, sub_self]
               exact zero_pow (by lia : E ≠ 0)
             rw [Finset.prod_eq_zero hmem h0, mul_zero]
           · intro hnotin
@@ -1037,20 +860,12 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
       · rw [h]
         exact hmain
       · rw [h]
-        sorry
-        -- show F.eval (-t).1 (-t).2 = 1
-        -- show F.eval (-t.1) (-t.2) = 1
-        -- rw [HForm.eval_neg_of_even F hFeven]
-        -- exact hmain
-    -- exact ⟨F.totalDegree, hFdegpos, F.coeff, fun s hs => hFeval s hs⟩
-    exact ⟨F.totalDegree, hFdegpos, sorry⟩
-  · -- if `T S` is empty then `S` is empty and the claim is vacuous
-    have hSe : S = ∅ := by
-      by_contra hSne
-      have hne2 : S.Nonempty := Finset.nonempty_iff_ne_empty.mpr hSne
-      obtain ⟨s, hs⟩ := hne2
-      exact hTne ⟨rep S s, rep_mem_T hs⟩
-    subst hSe
-    exact ⟨1, one_pos, fun _ => 0, fun s hs => by simp at hs⟩
+        show F.eval ![(-t.1), (-t.2)] = 1
+        rw [hF', HForm.mv.eval_neg_of_even, ← hF']
+        exact hmain
+        exact hge.mul_left K
+    refine ⟨K * E, Nat.mul_pos hKpos hgpos, coeff, fun s hs => ?_⟩
+    have := hFeval s hs
+    simpa [hF', HForm.MvHForm, Finset.sum_fin_eq_sum_range, ← Order.lt_add_one_iff, ← Finset.mem_range] using this
 
 end Imo2017P6
