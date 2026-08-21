@@ -75,9 +75,116 @@ lemma mv.prod {ι : Type*} (s : Finset ι) (D : ι → ℕ) (Coeff : ι → ℕ 
     (∏ i ∈ s, (MvHForm (D i) (Coeff i))).IsHomogeneous (∑ i ∈ s, D i) :=
   IsHomogeneous.prod _ _ _ fun _ _ ↦ MvHForm_homogeneous _ _
 
+-- Kind of a leaky definition. maybe we can refactor with Finset.antidiagonal
+def to_coeff (p : MvPolynomial (Fin 2) ℤ) (n i : ℕ) : ℤ := by
+  let σ : Fin 2 →₀ ℕ := by
+    refine Finsupp.ofSupportFinite ![i, n - i] ?_
+    rw [Set.finite_iff_bddAbove]
+    use 1
+    simp [upperBounds]
+  use p.coeff σ
+
+lemma coeff_list (σ : Fin 2 → ℕ) : σ = ![σ 0, σ 1] := by
+  exact List.ofFn_inj.mp rfl
+
+lemma a (n : ℕ) (x : Fin (n + 1)) (σ : Fin 2 →₀ ℕ) :
+    ∑ x_1 ∈ Finset.antidiagonal σ, (if Finsupp.single 1 (n - ↑x)
+      = x_1.2 ∧ Finsupp.single 0 ↑x = x_1.1 then (1 : ℤ) else 0)
+        = if σ 0 = x ∧ σ 0 + σ 1 = n then 1 else 0 := by
+  simp [eq_ite_iff, -not_and]
+  by_cases h : σ 0 = x ∧ σ 0 + σ 1 = n
+  · simp [↓h.2, h.1]
+    simp [Finset.card_eq_one]
+    use Finsupp.single 0 x, Finsupp.single 1 (n - x)
+    ext a
+    constructor
+    · intro h2
+      simp at h2
+      rcases h2 with ⟨h2, h3, h4⟩
+      rw [Finset.mem_singleton]
+      ext i
+      · rw [← h4]
+      · simp [← h3]
+    · rcases a with ⟨a1, a2⟩
+      simp
+      rintro rfl rfl
+      simp
+      rcases h with ⟨h1, h2⟩
+      ext i
+      fin_cases i
+      · simp [h1]
+      · simp
+        rw [Nat.sub_eq_iff_eq_add' <| Fin.is_le x, ← h1, h2]
+  · simp [h]
+    intro a b
+    contrapose!
+    intro ⟨rfl, rfl⟩
+    contrapose h
+    rw [← h]
+    simp [Nat.add_sub_of_le <| Fin.is_le x]
+
+open Classical in
+lemma c  (b n : ℕ) (f : Fin n → ℤ) : (∑ x : Fin n, if b = x then f x else 0) = if h : ∃ x : Fin n, b = x then f h.choose else 0 := by
+  rw [← Finset.sum_filter]
+  split_ifs with h
+  · have : ({a : Fin n | b = a} : Finset _) = {h.choose} := by
+      ext x
+      simp
+      conv_lhs => rw [h.choose_spec]
+      constructor
+      · exact fun a ↦ Fin.eq_of_val_eq a.symm
+      · exact fun a ↦ Fin.val_eq_of_eq a.symm
+    simp [this]
+  · have : ({a : Fin n | b = a} : Finset _) = ∅ := by simpa using h
+    simp [this]
+
+lemma toHForm_coeff_eq (p : MvPolynomial (Fin 2) ℤ) (n : ℕ) (h : p.IsHomogeneous n)
+    (σ : Fin 2 →₀ ℕ) : p.coeff σ = (MvHForm n (to_coeff p n)).coeff σ := by
+  simp only [to_coeff, MvHForm, coeff_sum, mul_assoc, coeff_C_mul]
+  simp only [Fin.isValue, coeff_mul, coeff_X_pow, mul_ite, mul_one, mul_zero,
+    ← ite_and]
+  simp only [a]
+  simp only [Fin.isValue, mul_ite, mul_one, mul_zero]
+  cases σ with | mk support toFun =>
+  conv => enter [1, 1, 2]; rw [coeff_list toFun]
+  by_cases hn : toFun 0 + toFun 1 = n <;> simp [hn]
+  · conv => enter [2]; rw [c]
+    have : ∃ x : Fin (n + 1), toFun 0 = ↑x := ⟨⟨toFun 0, by lia⟩, rfl⟩
+    rw [dite_eq_left this]
+    have spec := this.choose_spec
+    rw [← spec]
+    congr 1
+    ext i
+    fin_cases i <;> simp [Finsupp.ofSupportFinite, DFunLike.coe]
+    rw [eq_tsub_iff_add_eq_of_le ?_] <;> lia
+  · rw [← mem_homogeneousSubmodule, homogeneousSubmodule_eq_finsupp_supported, AddMonoidAlgebra.mem_supported'] at h
+    apply h
+    simp [Finsupp.degree_eq_sum, hn]
+
 lemma mv.MvHForm_iff_homogeneous (p : MvPolynomial (Fin 2) ℤ) (n : ℕ) : p.IsHomogeneous n
     ↔ ∃ (coeff : ℕ → ℤ), p = MvHForm n coeff := by
-  sorry
+  constructor
+  · intro h
+    have h'' := h
+    rw [← mem_homogeneousSubmodule n p] at h
+    rw [homogeneousSubmodule_eq_finsupp_supported (Fin 2) ℤ n] at h
+    have h' := h
+    rw [AddMonoidAlgebra.mem_supported'] at h
+    rw [AddMonoidAlgebra.mem_supported] at h'
+    rw [Set.subset_ofPred] at h'
+    -- have := h' p1 p2
+    -- rw [Finsupp.degree_eq_sum p1] at this
+    refine ⟨to_coeff p n, ?_⟩
+    ext σ
+    apply toHForm_coeff_eq _ _ h''
+  · rintro ⟨a, rfl⟩
+    apply IsHomogeneous.sum
+    intro i hi
+    have : n = i + (n - i) := by grind
+    conv_rhs => rw [this]
+    apply IsHomogeneous.mul
+    apply isHomogeneous_C_mul_X_pow
+    apply isHomogeneous_X_pow
 
 lemma mv.eval_neg_of_even (deg : ℕ) (coeff : ℕ → ℤ) (hn : Even deg) (x y : ℤ) :
     (MvHForm deg coeff).eval ![-x, -y] = (MvHForm deg coeff).eval ![x, y] := by
