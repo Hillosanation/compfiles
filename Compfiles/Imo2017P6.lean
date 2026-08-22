@@ -184,28 +184,8 @@ instance (s : ℤ × ℤ) : Decidable (canon s) := by
   infer_instance
 
 lemma canon_iff_not_neg {s : ℤ × ℤ} (hs : s ≠ (0, 0)) : canon s ↔ ¬ canon (-s) := by
-  have hf : (-s).1 = -s.1 := rfl
-  have hd : (-s).2 = -s.2 := rfl
-  have hs12 : ¬(s.1 = 0 ∧ s.2 = 0) := fun h => hs (Prod.ext h.1 h.2)
-  unfold canon
-  rw [hf, hd]
-  constructor
-  · rintro (h | ⟨e, h⟩) (h' | ⟨e', h'⟩) <;> lia
-  · intro h
-    by_cases e1 : s.1 = 0
-    · by_cases e2 : 0 < s.2
-      · exact Or.inr ⟨e1, e2⟩
-      · exfalso
-        have e2' : s.2 < 0 := by
-          have hz : s.2 ≠ 0 := fun hz => hs12 ⟨e1, hz⟩
-          lia
-        apply h
-        exact Or.inr ⟨by lia, by lia⟩
-    · by_cases h1 : 0 < s.1
-      · exact Or.inl h1
-      · exfalso
-        apply h
-        exact Or.inl (by lia)
+  change _ ↔ ¬(_ < -s.1 ∨ -s.1 = _ ∧ _ < -s.2)
+  grind [canon]
 
 /-- Representative of the antipodal class of `s`, chosen inside `S`
 whenever possible. -/
@@ -257,13 +237,13 @@ lemma rep_neg {S : Finset (ℤ × ℤ)} {s : ℤ × ℤ} (hs : s ∈ S) (hns : -
 lemma rep_idem {S : Finset (ℤ × ℤ)} {s : ℤ × ℤ} (hs : s ∈ S) (hs0 : s ≠ (0, 0)) :
     rep S (rep S s) = rep S s := by
   rcases rep_eq_self_or_neg (S := S) (s := s) with h | h
-  · conv_lhs => rw [h]
+  · simp [h]
   · have hns : -s ∈ S := by
       have hm := rep_mem hs
       rw [h] at hm
       exact hm
-    calc rep S (rep S s) = rep S (-s) := by rw [h]
-      _ = rep S s := rep_neg hs hns hs0
+    nth_rw 1 [h]
+    exact rep_neg hs hns hs0
 
 /-- The set of antipodal class representatives of `S`. -/
 def T (S : Finset (ℤ × ℤ)) : Finset (ℤ × ℤ) := S.image (rep S)
@@ -526,15 +506,13 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2) :
   set TS := T S with hTS
   -- the product of all determinants between distinct classes
   set D : ℤ := ∏ t ∈ TS, ∏ t' ∈ TS.erase t, (t'.2 * t.1 - t'.1 * t.2) with hD
-  have hdne : ∀ t ∈ TS, ∀ t' ∈ TS.erase t, t'.2 * t.1 - t'.1 * t.2 ≠ 0 := by
-    intro t ht t' ht'
-    rw [Finset.mem_erase] at ht'
-    exact det_ne_zero hS ht ht'.2 ht'.1
   have hDne : D ≠ 0 := by
     rw [hD, Finset.prod_ne_zero_iff]
     intro t ht
     rw [Finset.prod_ne_zero_iff]
-    exact hdne t ht
+    intro t' ht'
+    rw [Finset.mem_erase] at ht'
+    exact det_ne_zero hS ht ht'.2 ht'.1
   -- bad primes
   set Ps : Finset ℕ := D.natAbs.primeFactors with hPs
   -- the degree
@@ -546,30 +524,9 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2) :
     exact Finset.prod_pos (fun p hp => by
       have := (Nat.prime_of_mem_primeFactors hp).two_le
       lia)
-  -- divisibility of the degree by the local degrees
-  have hdegE : ∀ p ∈ Ps, (Gform p).totalDegree ∣ E := by
-    intro p hp
-    rw [Gform_totalDegree, hE]
-    by_cases hp2 : p = 2
-    · rw [ite_eq_left hp2]
-      exact dvd_mul_right 2 _
-    · rw [ite_eq_right hp2]
-      exact dvd_mul_of_dvd_right (Finset.dvd_prod_of_mem (fun q => q - 1) hp) 2
   -- powers of the local forms
   set ex : ℕ → ℕ := fun p => E / (Gform p).totalDegree with hex
   set Hp := fun p => Gform p ^ ex p with hHp
-  have hHpdeg : ∀ p ∈ Ps, (Hp p).IsHomogeneous E := by
-    intro p hp
-    rw [hHp, ← Nat.div_mul_cancel (hdegE p hp), mul_comm]
-    apply IsHomogeneous.pow
-    rw [Gform_totalDegree]
-    exact Gform_homogeneous p
-  have hHpne : ∀ t ∈ TS, ∀ p ∈ Ps, ((Hp p).eval ![t.1, t.2] : ZMod p) ≠ 0 := by
-    intro t ht p hp
-    have : Fact p.Prime := ⟨Nat.prime_of_mem_primeFactors hp⟩
-    rw [eval_pow]
-    push_cast
-    exact pow_ne_zero _ (Gform_eval_zmod p (hS t (T_subset ht)))
   -- the CRT modulus and weights
   set M : ℕ := ∏ p ∈ Ps, p with hM
   have hMpos : 0 < M :=
@@ -578,27 +535,8 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2) :
   have hMpe : ∀ p ∈ Ps, p * Mp p = M := by
     intro p hp
     exact Finset.mul_prod_erase Ps id hp
-  have hcopMp : ∀ p ∈ Ps, Nat.Coprime (Mp p) p := by
-    intro p hp
-    have hpp : p.Prime := Nat.prime_of_mem_primeFactors hp
-    rw [Nat.coprime_comm, Nat.Prime.coprime_iff_not_dvd hpp]
-    intro hdvd
-    have hdvd' := (hpp.prime.dvd_finsetProd_iff (fun q => (q : ℕ))).mp hdvd
-    obtain ⟨q, hq, hpq⟩ := hdvd'
-    rw [Finset.mem_erase] at hq
-    have hqp : q.Prime := Nat.prime_of_mem_primeFactors hq.2
-    have hpqeq : p = q := (Nat.prime_dvd_prime_iff_eq hpp hqp).mp hpq
-    exact hq.1 hpqeq.symm
   set up : ℕ → ℤ := fun p => Int.gcdA (Mp p : ℤ) (p : ℤ) with hup
   set wp : ℕ → ℤ := fun p => Int.gcdB (Mp p : ℤ) (p : ℤ) with hwp
-  have hbez : ∀ p ∈ Ps, (1 : ℤ) = (Mp p : ℤ) * up p + (p : ℤ) * wp p := by
-    intro p hp
-    have hg : Int.gcd (Mp p : ℤ) (p : ℤ) = 1 := by
-      have h1 : Int.gcd (Mp p : ℤ) (p : ℤ) = Nat.gcd (Mp p) p := rfl
-      rw [h1, ← Nat.coprime_iff_gcd_eq_one]
-      exact hcopMp p hp
-    have h2 := Int.gcd_eq_gcd_ab (Mp p : ℤ) (p : ℤ)
-    simpa [hg] using h2
   -- the CRT combination
   set G := ∑ p ∈ Ps, C (up p * Mp p) * Hp p with hG
   have hGeval : ∀ x y : ℤ, G.eval ![x, y] =
@@ -608,31 +546,6 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2) :
     apply Finset.sum_congr rfl
     intro p hp
     rw [eval_mul, eval_C]
-  have hCRT : ∀ t ∈ TS, ∀ p ∈ Ps, (G.eval ![t.1, t.2] : ZMod p) = (Hp p).eval ![t.1, t.2] := by
-    intro t ht p hp
-    have h1 : (up p : ZMod p) * (Mp p : ZMod p) = 1 := by
-      have hbez' := hbez p hp
-      have hcast : (((Mp p : ℤ) * up p + (p : ℤ) * wp p : ℤ) : ZMod p) = 1 := by
-        rw [← hbez']
-        norm_cast
-      push_cast at hcast
-      have hp0 : ((p : ZMod p)) = 0 := (zmod_natCast_eq_zero_iff_dvd p p).mpr dvd_rfl
-      rw [hp0, zero_mul, add_zero] at hcast
-      rw [mul_comm]
-      exact hcast
-    rw [hGeval]
-    push_cast
-    rw [Finset.sum_eq_single p]
-    · rw [h1, one_mul]
-    · intro q hq hqp
-      have hpdvd : p ∣ Mp q := by
-        show p ∣ ∏ r ∈ Ps.erase q, r
-        exact Finset.dvd_prod_of_mem id (Finset.mem_erase.mpr ⟨hqp.symm, hp⟩)
-      have hM0 : ((Mp q : ℕ) : ZMod p) = 0 :=
-        (zmod_natCast_eq_zero_iff_dvd (Mp q) p).mpr hpdvd
-      rw [hM0, mul_zero, zero_mul]
-    · intro hnotin
-      exact (hnotin hp).elim
   -- shift to make all values nonzero
   set bad : Finset ℤ := TS.image (fun t => -(G.eval ![t.1, t.2]) / ((M : ℤ) * (t.1 ^ E + t.2 ^ E)))
     with hbad
@@ -641,83 +554,99 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2) :
   have hgeval : ∀ x y : ℤ, g.eval ![x, y] = G.eval ![x, y] + (M : ℤ) * t₀ * (x ^ E + y ^ E) := by
     intro x y
     rw [hg, eval_add, eval_mul, eval_C, eval_add, eval_pow, eval_pow, Xf_eval, Yf_eval]
-  have hgne : ∀ t ∈ TS, g.eval ![t.1, t.2] ≠ 0 := by
-    intro t ht
-    rw [hgeval]
-    intro hzero
-    have ht0 : t ≠ (0, 0) := ne_zero_of_isCoprime (hS t (T_subset ht))
-    have hCpos : (0 : ℤ) < (M : ℤ) * (t.1 ^ E + t.2 ^ E) := by
-      apply mul_pos (by exact_mod_cast hMpos)
-      have h1 : 0 ≤ t.1 ^ E := hEe.pow_nonneg _
-      have h2 : 0 ≤ t.2 ^ E := hEe.pow_nonneg _
-      by_contra hsum
-      have hsum2 : t.1 ^ E + t.2 ^ E ≤ 0 := not_lt.mp hsum
-      have h10 : t.1 ^ E = 0 := by lia
-      have h20 : t.2 ^ E = 0 := by lia
-      have hEne : E ≠ 0 := by lia
-      have ht1 : t.1 = 0 := (pow_eq_zero_iff hEne).mp h10
-      have ht2 : t.2 = 0 := (pow_eq_zero_iff hEne).mp h20
-      exact ht0 (Prod.ext ht1 ht2)
-    have heq : (M : ℤ) * (t.1 ^ E + t.2 ^ E) * t₀ = -(G.eval ![t.1, t.2]) := by
-      linear_combination hzero
-    have hCne : (M : ℤ) * (t.1 ^ E + t.2 ^ E) ≠ 0 := ne_of_gt hCpos
-    have heq2 : -(G.eval ![t.1, t.2]) = t₀ * ((M : ℤ) * (t.1 ^ E + t.2 ^ E)) := by
-      rw [mul_comm]
-      exact heq.symm
-    have ht0mem : t₀ ∈ bad := by
-      rw [hbad, Finset.mem_image]
-      exact ⟨t, ht, Int.ediv_eq_of_eq_mul_left hCne heq2⟩
-    exact ht₀ ht0mem
-  -- use E, g
   refine ⟨E, g, hEe, hEpos, ?_, fun t ht => ?_, fun t ht p hpp hpdvdD => ?_⟩
-  · rw [hg, mul_add, Xf_def, Yf_def]
+  · -- divisibility of the degree by the local degrees
+    have hdegE : ∀ p ∈ Ps, (Gform p).totalDegree ∣ E := by
+      intro p hp
+      rw [Gform_totalDegree, hE]
+      by_cases hp2 : p = 2
+      · rw [ite_eq_left hp2]
+        exact dvd_mul_right 2 _
+      · rw [ite_eq_right hp2]
+        exact dvd_mul_of_dvd_right (Finset.dvd_prod_of_mem (fun q => q - 1) hp) 2
+    have hHpdeg : ∀ p ∈ Ps, (Hp p).IsHomogeneous E := by
+      intro p hp
+      rw [hHp, ← Nat.div_mul_cancel (hdegE p hp), mul_comm]
+      apply IsHomogeneous.pow
+      rw [Gform_totalDegree]
+      exact Gform_homogeneous p
+    rw [hg, mul_add, Xf_def, Yf_def]
     apply IsHomogeneous.add
     · apply IsHomogeneous.sum
-      intro i hi
+      intro p hp
       apply IsHomogeneous.C_mul
-      exact hHpdeg i hi
+      exact hHpdeg p hp
     · apply IsHomogeneous.add
       · apply isHomogeneous_C_mul_X_pow
       · apply isHomogeneous_C_mul_X_pow
   · rw [hgeval]
     intro hzero
     have ht0 : t ≠ (0, 0) := ne_zero_of_isCoprime (hS t (T_subset ht))
-    have hCpos : (0 : ℤ) < (M : ℤ) * (t.1 ^ E + t.2 ^ E) := by
-      apply mul_pos (by exact_mod_cast hMpos)
+    have hCne_zero : (M : ℤ) * (t.1 ^ E + t.2 ^ E) ≠ 0 := by
+      apply Int.mul_ne_zero (Int.natCast_ne_zero_iff_pos.mpr hMpos)
+      contrapose ht0
       have h1 : 0 ≤ t.1 ^ E := hEe.pow_nonneg _
       have h2 : 0 ≤ t.2 ^ E := hEe.pow_nonneg _
-      by_contra hsum
-      have hsum2 : t.1 ^ E + t.2 ^ E ≤ 0 := not_lt.mp hsum
-      have h10 : t.1 ^ E = 0 := by lia
-      have h20 : t.2 ^ E = 0 := by lia
       have hEne : E ≠ 0 := by lia
-      have ht1 : t.1 = 0 := (pow_eq_zero_iff hEne).mp h10
-      have ht2 : t.2 = 0 := (pow_eq_zero_iff hEne).mp h20
-      exact ht0 (Prod.ext ht1 ht2)
+      simp [add_eq_zero_iff_of_nonneg h1 h2, pow_eq_zero_iff hEne] at ht0
+      exact Prod.ext_iff.mpr ht0
     have heq : (M : ℤ) * (t.1 ^ E + t.2 ^ E) * t₀ = -(G.eval ![t.1, t.2]) := by
       linear_combination hzero
-    have hCne : (M : ℤ) * (t.1 ^ E + t.2 ^ E) ≠ 0 := ne_of_gt hCpos
     have heq2 : -(G.eval ![t.1, t.2]) = t₀ * ((M : ℤ) * (t.1 ^ E + t.2 ^ E)) := by
       rw [mul_comm]
       exact heq.symm
     have ht0mem : t₀ ∈ bad := by
       rw [hbad, Finset.mem_image]
-      exact ⟨t, ht, Int.ediv_eq_of_eq_mul_left hCne heq2⟩
+      exact ⟨t, ht, Int.ediv_eq_of_eq_mul_left hCne_zero heq2⟩
     exact ht₀ ht0mem
   · have hp : p ∈ Ps := by
       rw [hPs, Nat.mem_primeFactors]
       refine ⟨hpp, ?_, Int.natAbs_ne_zero.mpr hDne⟩
       have h1 : (p : ℤ).natAbs ∣ D.natAbs := Int.natAbs_dvd_natAbs.mpr hpdvdD
       rwa [Int.natAbs_natCast] at h1
+    have hcopMp : Nat.Coprime (Mp p) p := by
+      have hpp : p.Prime := Nat.prime_of_mem_primeFactors hp
+      rw [Nat.coprime_comm, Nat.Prime.coprime_iff_not_dvd hpp]
+      intro hdvd
+      obtain ⟨q, hq, hpq⟩ := (hpp.prime.dvd_finsetProd_iff id).mp hdvd
+      rw [Finset.mem_erase] at hq
+      have hqp : q.Prime := Nat.prime_of_mem_primeFactors hq.2
+      have hpqeq : p = q := (Nat.prime_dvd_prime_iff_eq hpp hqp).mp hpq
+      exact hq.1 hpqeq.symm
+    have hbez : (1 : ℤ) = (Mp p : ℤ) * up p + (p : ℤ) * wp p := by
+      simpa [Nat.coprime_iff_gcd_eq_one.mp hcopMp] using Int.gcd_eq_gcd_ab (Mp p) p
+    have hCRT : (G.eval ![t.1, t.2] : ZMod p) = (Hp p).eval ![t.1, t.2] := by
+      have h1 : (up p : ZMod p) * (Mp p : ZMod p) = 1 := by
+        have hcast : (((Mp p : ℤ) * up p + (p : ℤ) * wp p : ℤ) : ZMod p) = 1 := by
+          rw [← hbez]
+          norm_cast
+        push_cast at hcast
+        rw [ZMod.natCast_self, zero_mul, add_zero, mul_comm] at hcast
+        exact hcast
+      rw [hGeval]
+      push_cast
+      rw [Finset.sum_eq_single p]
+      · rw [h1, one_mul]
+      · intro q hq hqp
+        have hpdvd : p ∣ Mp q := Finset.dvd_prod_of_mem id (Finset.mem_erase.mpr ⟨hqp.symm, hp⟩)
+        have hM0 : ((Mp q : ℕ) : ZMod p) = 0 :=
+          (zmod_natCast_eq_zero_iff_dvd (Mp q) p).mpr hpdvd
+        rw [hM0, mul_zero, zero_mul]
+      · intro hnotin
+        exact (hnotin hp).elim
+    have hHpne : ((Hp p).eval ![t.1, t.2] : ZMod p) ≠ 0 := by
+      have : Fact p.Prime := ⟨Nat.prime_of_mem_primeFactors hp⟩
+      rw [eval_pow]
+      push_cast
+      exact pow_ne_zero _ (Gform_eval_zmod p (hS t (T_subset ht)))
     contrapose! hHpne with hdvd
-    refine ⟨t, ht, p, hp, ?_⟩
     have hcast : ((g.eval ![t.1, t.2] : ℤ) : ZMod p) = 0 :=
       (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mpr hdvd
     rw [hgeval] at hcast
     push_cast at hcast
     have hM0 : ((M : ℕ) : ZMod p) = 0 :=
       (zmod_natCast_eq_zero_iff_dvd M p).mpr (Finset.dvd_prod_of_mem id hp)
-    rw [hM0, hCRT t ht p hp, zero_mul, zero_mul, add_zero] at hcast
+    rw [hM0, hCRT, zero_mul, zero_mul, add_zero] at hcast
     exact hcast
 
 -- snip end
@@ -745,22 +674,13 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
   · -- main construction
     #count_heartbeats! 1 in -- 23198
     #count_heartbeats! 1 in
-    obtain ⟨E, g, hge, hgpos, g_totalDegree, hgne, hgcop⟩ := exists_g S hS'
+    obtain ⟨E, g, hge, hgpos, g_totalDegree, -, hgcop⟩ := exists_g S hS'
     set TS := T S with hTS
     -- value of `g` at `t`
     set v : ℤ × ℤ → ℤ := fun t => g.eval ![t.1, t.2] with hv
     -- Bézout linear form with `Lf t` evaluating to `1` at `t`
     set Lf : ℤ × ℤ → MvPolynomial (Fin 2) ℤ :=
       fun t => HForm.linear (Int.gcdA t.1 t.2) (Int.gcdB t.1 t.2) with hLf
-    have hL : ∀ t ∈ TS, (Lf t).eval ![t.1, t.2] = 1 := by
-      intro t ht
-      simp [hLf]
-      -- show (HForm.linear (Int.gcdA t.1 t.2) (Int.gcdB t.1 t.2)).eval ![t.1, t.2] = 1
-      rw [HForm.eval_linear]
-      have hbez := Int.gcd_eq_gcd_ab t.1 t.2
-      have hgcd1 : Int.gcd t.1 t.2 = 1 := Int.isCoprime_iff_gcd_eq_one.mp (hS' t (T_subset ht))
-      rw [hgcd1] at hbez
-      linear_combination hbez.symm
     -- linear form vanishing on the class of `t`
     set ell : ℤ × ℤ → MvPolynomial (Fin 2) ℤ := fun t => HForm.linear t.2 (-t.1) with hell
     have hell_eval : ∀ t : ℤ × ℤ, ∀ x y : ℤ, (ell t).eval ![x, y] = t.2 * x - t.1 * y := by
@@ -816,30 +736,23 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
         rw [hK]
         exact dvd_mul_of_dvd_right (Finset.dvd_prod_of_mem (fun t => (Δ t).natAbs.totient) ht)
           TS.card
-      have hmain : ((Δ t).natAbs : ℤ) ∣ v t ^ K - 1 := by
-        have hu : IsUnit (v t : ZMod (Δ t).natAbs) := by
-          have hu' : IsUnit ((v t).natAbs : ZMod (Δ t).natAbs) :=
-            (ZMod.isUnit_iff_coprime (v t).natAbs (Δ t).natAbs).mpr hcopN
-          rcases Int.natAbs_eq (v t) with habs | habs
-          · rw [habs, Int.cast_natCast]; exact hu'
-          · rw [habs, Int.cast_neg, Int.cast_natCast]; exact hu'.neg
-        obtain ⟨u, hu⟩ := hu
-        have h1 : (v t : ZMod (Δ t).natAbs) ^ (Δ t).natAbs.totient = 1 := by
-          rw [← hu, ← Units.val_pow_eq_pow_val, ZMod.pow_totient u, Units.val_one]
-        have h2 : (v t : ZMod (Δ t).natAbs) ^ K = 1 := by
-          rw [show K = (Δ t).natAbs.totient * (K / (Δ t).natAbs.totient) from
-            (Nat.mul_div_cancel' hKdiv).symm, pow_mul, h1, one_pow]
-        have h3 : (((v t) ^ K - 1 : ℤ) : ZMod (Δ t).natAbs) = 0 := by
-          push_cast
-          rw [h2]
-          ring
-        exact (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp h3
-      exact Int.natAbs_dvd.mp hmain
+      rw [← Int.natAbs_dvd, ← ZMod.intCast_zmod_eq_zero_iff_dvd]
+      have ⟨u, hu⟩ : IsUnit (v t : ZMod (Δ t).natAbs) := by
+        have hu' : IsUnit ((v t).natAbs : ZMod (Δ t).natAbs) :=
+          (ZMod.isUnit_iff_coprime (v t).natAbs (Δ t).natAbs).mpr hcopN
+        rcases Int.natAbs_eq (v t) with habs | habs
+        · rw [habs, Int.cast_natCast]; exact hu'
+        · rw [habs, Int.cast_neg, Int.cast_natCast]; exact hu'.neg
+      push_cast
+      have h1 : (v t : ZMod (Δ t).natAbs) ^ (Δ t).natAbs.totient = 1 := by
+        rw [← hu, ← Units.val_pow_eq_pow_val, ZMod.pow_totient u, Units.val_one]
+      have h2 : (v t : ZMod (Δ t).natAbs) ^ K = 1 := by
+        rw [← Nat.mul_div_cancel' hKdiv, pow_mul, h1, one_pow]
+      rw [sub_eq_zero, h2]
     -- correction constants
     set c : ℤ × ℤ → ℤ := fun t => (v t ^ K - 1) / Δ t with hc
     have hct : ∀ t ∈ TS, c t * Δ t = v t ^ K - 1 := by
       intro t ht
-      show (v t ^ K - 1) / Δ t * Δ t = v t ^ K - 1
       exact Int.ediv_mul_cancel (hEuler t ht)
     -- correction exponent
     set m : ℕ := E * K - (TS.card - 1) * E with hm
@@ -901,11 +814,17 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
       exact hhformdeg'
     obtain ⟨coeff, hF'⟩ := HForm.MvHForm_iff_homogeneous _ _ |>.mp hFdeg
     have hFeval : ∀ s ∈ S, F.eval ![s.1, s.2] = 1 := by
-      #count_heartbeats! 1 in
+      #count_heartbeats! 1 in -- 10964
       intro s hs
       set t := rep S s with ht
       have htT : t ∈ TS := by rw [hTS]; exact rep_mem_T hs
-      have hts : s = t ∨ s = -t := rep_spec hs
+      have hL : (Lf t).eval ![t.1, t.2] = 1 := by
+        simp [hLf]
+        rw [HForm.eval_linear]
+        have hbez := Int.gcd_eq_gcd_ab t.1 t.2
+        have hgcd1 : Int.gcd t.1 t.2 = 1 := Int.isCoprime_iff_gcd_eq_one.mp (hS' t (T_subset htT))
+        rw [hgcd1] at hbez
+        linear_combination hbez.symm
       have hmain : F.eval ![t.1, t.2] = 1 := by
         rw [hF, eval_sub, eval_pow, eval_sum]
         have hsum : ∑ t' ∈ TS, (hform t').eval ![t.1, t.2] = (hform t).eval ![t.1, t.2] := by
@@ -919,10 +838,8 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
             rw [Finset.prod_eq_zero hmem h0, mul_zero]
           · intro hnotin
             exact (hnotin htT).elim
-        rw [hsum, hhformeval t htT, hL t htT, one_pow, mul_one, hPeval t htT, hct t htT]
-        show v t ^ K - (v t ^ K - 1) = 1
-        ring
-      rcases hts with h | h
+        rw [hsum, hhformeval t htT, hL, one_pow, mul_one, hPeval t htT, hct t htT, Int.sub_sub_self]
+      rcases rep_spec hs with h | h
       · rw [h]
         exact hmain
       · rw [h]
