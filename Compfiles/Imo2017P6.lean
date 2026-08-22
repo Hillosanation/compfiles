@@ -342,10 +342,9 @@ lemma det_ne_zero {S : Finset (ℤ × ℤ)} (hS : ∀ s ∈ S, IsCoprime s.1 s.2
   intro h
   have hmem_t : t ∈ S := T_subset ht
   have hmem_t' : t' ∈ S := T_subset ht'
-  have h1 : t'.2 * t.1 = t'.1 * t.2 := sub_eq_zero.mp h
   have h0 : t.1 * t'.2 = t'.1 * t.2 := by
     calc t.1 * t'.2 = t'.2 * t.1 := mul_comm _ _
-      _ = t'.1 * t.2 := h1
+      _ = t'.1 * t.2 := sub_eq_zero.mp h
   rcases eq_or_neg_of_mul_eq (hS t hmem_t) (hS t' hmem_t') h0 with ⟨e1, e2⟩ | ⟨e1, e2⟩
   · exact hne (Prod.ext e1.symm e2.symm)
   · have h' : t' = -t := by
@@ -359,11 +358,6 @@ def Xf : MvPolynomial (Fin 2) ℤ := X 0
 
 /-- The coordinate form `y`. -/
 def Yf : MvPolynomial (Fin 2) ℤ := X 1
-
--- Just use these as the definition?
-lemma Xf_def : Xf = X 0 := rfl
-
-lemma Yf_def : Yf = X 1 := rfl
 
 lemma Xf_homogeneous : Xf.IsHomogeneous 1 := by
   apply isHomogeneous_X
@@ -517,7 +511,7 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2) :
   set Ps : Finset ℕ := D.natAbs.primeFactors with hPs
   -- the degree
   set E : ℕ := 2 * ∏ p ∈ Ps, (p - 1) with hE
-  have hEe : Even E := ⟨∏ p ∈ Ps, (p - 1), by rw [hE]; ring⟩
+  have hEe : Even E := even_two_mul _
   have hEpos : 0 < E := by
     rw [hE]
     apply Nat.mul_pos (by norm_num)
@@ -532,9 +526,6 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2) :
   have hMpos : 0 < M :=
     Finset.prod_pos (fun p hp => (Nat.prime_of_mem_primeFactors hp).pos)
   set Mp : ℕ → ℕ := fun p => ∏ q ∈ Ps.erase p, q with hMp
-  have hMpe : ∀ p ∈ Ps, p * Mp p = M := by
-    intro p hp
-    exact Finset.mul_prod_erase Ps id hp
   set up : ℕ → ℤ := fun p => Int.gcdA (Mp p : ℤ) (p : ℤ) with hup
   set wp : ℕ → ℤ := fun p => Int.gcdB (Mp p : ℤ) (p : ℤ) with hwp
   -- the CRT combination
@@ -570,7 +561,7 @@ lemma exists_g (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, IsCoprime s.1 s.2) :
       apply IsHomogeneous.pow
       rw [Gform_totalDegree]
       exact Gform_homogeneous p
-    rw [hg, mul_add, Xf_def, Yf_def]
+    rw [hg, mul_add, Xf, Yf]
     apply IsHomogeneous.add
     · apply IsHomogeneous.sum
       intro p hp
