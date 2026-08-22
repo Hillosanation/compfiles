@@ -48,7 +48,6 @@ structure HForm where
 
 namespace HForm
 
-set_option linter.flexible true
 def MvHForm (deg : ℕ) (coeff : ℕ → ℤ) : MvPolynomial (Fin 2) ℤ :=
   ∑ i : Fin (deg + 1), C (coeff i) * (X 0) ^ i.val * (X 1) ^ (deg - i)
 
