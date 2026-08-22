@@ -192,6 +192,9 @@ whenever possible. -/
 def rep (S : Finset (ℤ × ℤ)) (s : ℤ × ℤ) : ℤ × ℤ :=
   if canon s ∧ s ∈ S then s else if canon (-s) ∧ (-s) ∈ S then -s else s
 
+lemma rep_zero {S: Finset (ℤ × ℤ)} : rep S (0, 0) = (0, 0) := by
+  simp [rep]
+
 lemma rep_mem {S : Finset (ℤ × ℤ)} {s : ℤ × ℤ} (hs : s ∈ S) : rep S s ∈ S := by
   unfold rep
   by_cases h1 : canon s ∧ s ∈ S
@@ -212,7 +215,10 @@ lemma rep_eq_self_or_neg {S : Finset (ℤ × ℤ)} {s : ℤ × ℤ} :
     · rw [ite_eq_right h2]; exact Or.inl rfl
 
 lemma rep_neg {S : Finset (ℤ × ℤ)} {s : ℤ × ℤ} (hs : s ∈ S) (hns : -s ∈ S)
-    (hs0 : s ≠ (0, 0)) : rep S (-s) = rep S s := by
+    : rep S (-s) = rep S s := by
+  wlog! hs0 : s ≠ (0, 0)
+  · rw [hs0]
+    rfl
   have hcan := canon_iff_not_neg hs0
   by_cases hA : canon s
   · have hB : ¬ canon (-s) := hcan.mp hA
@@ -234,8 +240,10 @@ lemma rep_neg {S : Finset (ℤ × ℤ)} {s : ℤ × ℤ} (hs : s ∈ S) (hns : -
       rw [ite_eq_left ⟨hB, hns⟩]
     rw [hrep_s, hrep_ns]
 
-lemma rep_idem {S : Finset (ℤ × ℤ)} {s : ℤ × ℤ} (hs : s ∈ S) (hs0 : s ≠ (0, 0)) :
+lemma rep_idem {S : Finset (ℤ × ℤ)} {s : ℤ × ℤ} (hs : s ∈ S) :
     rep S (rep S s) = rep S s := by
+  wlog! hs0 : s ≠ (0, 0)
+  · simp [hs0, rep_zero]
   rcases rep_eq_self_or_neg (S := S) (s := s) with h | h
   · simp [h]
   · have hns : -s ∈ S := by
@@ -243,7 +251,7 @@ lemma rep_idem {S : Finset (ℤ × ℤ)} {s : ℤ × ℤ} (hs : s ∈ S) (hs0 : 
       rw [h] at hm
       exact hm
     nth_rw 1 [h]
-    exact rep_neg hs hns hs0
+    exact rep_neg hs hns
 
 /-- The set of antipodal class representatives of `S`. -/
 def T (S : Finset (ℤ × ℤ)) : Finset (ℤ × ℤ) := S.image (rep S)
@@ -270,22 +278,17 @@ lemma ne_zero_of_isCoprime {s : ℤ × ℤ} (h : IsCoprime s.1 s.2) : s ≠ (0, 
   rw [Int.isCoprime_iff_gcd_eq_one] at h
   simp at h
 
-lemma T_ne_neg {S : Finset (ℤ × ℤ)} (hS : ∀ s ∈ S, IsCoprime s.1 s.2) {t₁ t₂ : ℤ × ℤ}
+lemma T_ne_neg {S : Finset (ℤ × ℤ)} {t₁ t₂ : ℤ × ℤ}
     (ht₁ : t₁ ∈ T S) (ht₂ : t₂ ∈ T S) (hne : t₁ ≠ t₂) : t₁ ≠ -t₂ := by
-  intro h
+  contrapose hne with h
   rw [T, Finset.mem_image] at ht₁ ht₂
   obtain ⟨s₁, hs₁, rfl⟩ := ht₁
   obtain ⟨s₂, hs₂, rfl⟩ := ht₂
-  have hz₁ : s₁ ≠ (0, 0) := ne_zero_of_isCoprime (hS s₁ hs₁)
-  have hz₂ : s₂ ≠ (0, 0) := ne_zero_of_isCoprime (hS s₂ hs₂)
-  have hrz₂ : rep S s₂ ≠ (0, 0) := ne_zero_of_isCoprime (hS _ (rep_mem hs₂))
-  have key : rep S s₁ = rep S s₂ := by
-    calc rep S s₁ = rep S (rep S s₁) := (rep_idem hs₁ hz₁).symm
-      _ = rep S (-rep S s₂) := by rw [h]
-      _ = rep S (rep S s₂) :=
-        rep_neg (rep_mem hs₂) (by rw [← h]; exact rep_mem hs₁) hrz₂
-      _ = rep S s₂ := rep_idem hs₂ hz₂
-  exact hne key
+  calc rep S s₁
+    _ = rep S (rep S s₁) := (rep_idem hs₁).symm
+    _ = rep S (-rep S s₂) := by rw [h]
+    _ = rep S (rep S s₂) := rep_neg (rep_mem hs₂) (by rw [← h]; exact rep_mem hs₁)
+    _ = rep S s₂ := rep_idem hs₂
 
 /-- If two primitive points have cross-product zero, they are equal or
 antipodal. -/
@@ -348,7 +351,7 @@ lemma det_ne_zero {S : Finset (ℤ × ℤ)} (hS : ∀ s ∈ S, IsCoprime s.1 s.2
   · have h' : t' = -t := by
       have e : t = -t' := Prod.ext e1 e2
       rw [e, neg_neg]
-    exact T_ne_neg hS ht' ht hne h'
+    exact T_ne_neg ht' ht hne h'
 
 open HForm
 /-- The coordinate form `x`. -/
@@ -490,9 +493,6 @@ lemma Gform_eval_zmod (p : ℕ) [Fact p.Prime] {x y : ℤ} (hcop : IsCoprime x y
     exact two_not_dvd_quad_zmod hcop
   · rw [ite_eq_right hp2, eval_add, eval_pow, eval_pow, Xf_eval, Yf_eval]
     exact odd_not_dvd_powsum_zmod Fact.out hp2 hcop
-
-example (n : ℕ) (p : MvPolynomial (Fin 2) ℤ) (h : p ≠ 0) : p ^ n ≠ 0 := by
-  exact pow_ne_zero n h
 
 /-- The key construction: a homogeneous form `g` of positive even degree whose
 value at every point of `T S` is nonzero and not divisible by any prime
@@ -672,9 +672,8 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
     subst hSe
     exact ⟨1, one_pos, fun _ => 0, fun s hs => by simp at hs⟩
   · -- main construction
-    #count_heartbeats! 1 in -- 23198
-    #count_heartbeats! 1 in
-    obtain ⟨E, g, hge, hgpos, g_totalDegree, -, hgcop⟩ := exists_g S hS'
+    -- hypothesis seems to be used implicitly
+    obtain ⟨E, g, hge, hgpos, g_totalDegree, _, hgcop⟩ := exists_g S hS'
     set TS := T S with hTS
     -- value of `g` at `t`
     set v : ℤ × ℤ → ℤ := fun t => g.eval ![t.1, t.2] with hv
@@ -697,7 +696,6 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
       rw [Finset.mem_erase] at ht'
       rw [hell_eval]
       exact pow_ne_zero E (det_ne_zero hS' ht ht'.2 ht'.1)
-    #count_heartbeats! 1 in
     -- `v t` and `Δ t` are coprime
     have hgcoprime : ∀ t ∈ TS, Int.gcd (v t) (Δ t) = 1 := by
       intro t ht
@@ -725,7 +723,6 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
       exact Nat.mul_pos (Finset.card_pos.mpr hTne) (Finset.prod_pos htotpos)
     have hKge : TS.card ≤ K := by
       exact le_mul_iff_one_le_right (Finset.Nonempty.card_pos hTne) |>.mpr (Finset.prod_pos htotpos)
-    #count_heartbeats! 1 in
     -- Euler's theorem: `Δ t ∣ v t ^ K - 1`
     have hEuler : ∀ t ∈ TS, Δ t ∣ v t ^ K - 1 := by
       intro t ht
@@ -761,7 +758,6 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
       have h1 := hKge
       have h2 : TS.card - 1 ≤ K := by lia
       exact Nat.mul_le_mul_right _ h2
-    #count_heartbeats! 1 in
     -- the product of the `ℓ`-powers over the other classes
     have hprod' : ∀ t ∈ TS, (∏ t' ∈ TS.erase t, (ell t') ^ E).IsHomogeneous ((TS.card - 1) * E) := by
       intro t ht
@@ -814,7 +810,6 @@ problem imo2017_p6 (S : Finset (ℤ × ℤ)) (hS : ∀ s ∈ S, gcd s.1 s.2 = 1)
       exact hhformdeg'
     obtain ⟨coeff, hF'⟩ := HForm.MvHForm_iff_homogeneous _ _ |>.mp hFdeg
     have hFeval : ∀ s ∈ S, F.eval ![s.1, s.2] = 1 := by
-      #count_heartbeats! 1 in -- 10964
       intro s hs
       set t := rep S s with ht
       have htT : t ∈ TS := by rw [hTS]; exact rep_mem_T hs
